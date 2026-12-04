@@ -1,0 +1,50 @@
+name: Update Lesta 30-Day Thresholds
+
+on:
+  schedule:
+    # 01:45 UTC = 04:45 MSK (after Lesta's 04:00 MSK daily recalculation)
+    - cron: "45 1 * * *"
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "One-time backfill of the last 30 days from poliroid.me"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Collect thresholds from poliroid.me (no API key needed)
+        env:
+          OUT_DIR: docs
+        run: |
+          if [ "${{ github.event.inputs.backfill }}" = "true" ]; then
+            python3 collect_lesta_thresholds.py --backfill
+          else
+            python3 collect_lesta_thresholds.py
+          fi
+
+      - name: Commit updated 30-day archive
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/thresholds_30d.json docs/thresholds_30d.json.gz
+          if git diff --cached --quiet; then
+            echo "No threshold changes today."
+          else
+            git commit -m "chore: update Lesta thresholds ($(date -u +%Y-%m-%d))"
+            git push
+          fi
